@@ -6,21 +6,15 @@
   }
 })();
 
-// ===== Dify API設定 =====
-const DIFY_API_KEY = 'app-k7iaVxyTD3M0cNN9BEbGuBOu'; // ← DifyのAPIキーに変更
-const DIFY_API_URL = 'https://api.dify.ai/v1/chat-messages';
-
 // ===== 状態管理 =====
 let conversationId = ''; // DifyがセッションIDを管理
 let detectedType   = null;
 let studentProfile = {};
-let difyUserId = 'student-anonymous';
 
 const studentContextReady = (async function loadStudentContext() {
   const me = await authMe();
   if (me?.logged_in && me.account?.id) {
     setActiveAccountId(me.account.id);
-    difyUserId = `student-${me.account.id}`;
   }
   if (me?.logged_in) {
     const data = await getProfile();
@@ -62,11 +56,20 @@ function appendMessage(role, text) {
   row.className = `msg-row ${role === 'user' ? 'msg-row--user' : 'msg-row--ai'}`;
 
   if (role === 'ai') {
-    row.innerHTML = `
-      <div class="bubble-avatar"><i class="ti ti-robot"></i></div>
-      <div class="bubble bubble--ai">${text.replace(/\n/g, '<br>')}</div>`;
+    const avatar = document.createElement('div');
+    avatar.className = 'bubble-avatar';
+    const icon = document.createElement('i');
+    icon.className = 'ti ti-robot';
+    avatar.appendChild(icon);
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble bubble--ai';
+    bubble.textContent = text;
+    row.append(avatar, bubble);
   } else {
-    row.innerHTML = `<div class="bubble bubble--user">${text}</div>`;
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble bubble--user';
+    bubble.textContent = text;
+    row.appendChild(bubble);
   }
 
   messagesEl.appendChild(row);
@@ -108,10 +111,10 @@ async function callDifyAPI(userMessage) {
   const profileContext = profileLines.length
     ? profileLines.join('\n')
     : 'プロフィール情報は登録されていません。';
-  const res = await fetch(DIFY_API_URL, {
+  const res = await fetch(`${BACKEND_URL}/api/chat`, {
     method: 'POST',
+    credentials: 'include',
     headers: {
-      'Authorization': `Bearer ${DIFY_API_KEY}`,
       'Content-Type': 'application/json'
     },
     body: JSON.stringify({
@@ -120,15 +123,13 @@ async function callDifyAPI(userMessage) {
         student_profile: profileContext // プロフィールは相談内容と分けて渡す
       },
       query:           userMessage,
-      response_mode:   'blocking',          // 応答が完成してから返す
-      conversation_id: conversationId,      // 空文字なら新規会話
-      user:            difyUserId
+      conversation_id: conversationId
     })
   });
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(`Dify API error: ${res.status} ${err.message || ''}`);
+    throw new Error(err.error || `チャットAPIエラー: ${res.status}`);
   }
 
   const data = await res.json();

@@ -114,6 +114,7 @@
   border: 0.5px solid var(--border);
   border-bottom-left-radius: 4px;
   color: var(--text-primary);
+  white-space: pre-line;
 }
 
 .profile-update-card {
